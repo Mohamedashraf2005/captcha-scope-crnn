@@ -1,0 +1,9 @@
+*.vscode
+.env
+captcha_subset/
+*.zip
+*.pt
+*.pth
+modelling/runs/
+__pycache__/
+.ipynb_checkpoints/
