@@ -1,0 +1,1070 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CAPTCHA-Scope — Alphanumeric CAPTCHA Recognition with a Custom CRNN</title>
+<meta name="description" content="CAPTCHA-Scope: end-to-end alphanumeric CAPTCHA recognition using computer vision and a custom CRNN (ResNet-18 / MobileNetV3-Small + BiLSTM + CTC) in PyTorch.">
+<meta name="color-scheme" content="light">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ============ tokens ============ */
+:root{
+  --ink:#111111;
+  --ink-soft:#3d3d3d;
+  --paper:#fdfaec;
+  --rule:rgba(41,104,158,.17);
+  --margin-line:#e2604f;
+  --card:#ffffff;
+  --card-cream:#fffaf0;
+  --cream:#fff0bf;
+  --cyan:#1ec8f0;
+  --amber:#ffb000;
+  --magenta:#f500c8;
+  --blue:#2b4fe4;
+  --violet:#7b3ff2;
+  --shadow:6px 6px 0 var(--ink);
+  --shadow-sm:4px 4px 0 var(--ink);
+  --radius:16px;
+  --maxw:1140px;
+  --gut:clamp(16px,4vw,40px);
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:104px;-webkit-text-size-adjust:100%}
+body{
+  margin:0;
+  font-family:"Fredoka","Trebuchet MS","Segoe UI",system-ui,-apple-system,sans-serif;
+  font-weight:400;
+  color:var(--ink);
+  background-color:var(--paper);
+  background-image:repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0 27px, var(--rule) 27px 28px);
+  background-position:0 6px;
+  line-height:1.55;
+  -webkit-font-smoothing:antialiased;
+}
+body::before{
+  content:"";
+  position:fixed;top:0;bottom:0;left:clamp(14px,5vw,72px);width:2px;
+  background:var(--margin-line);opacity:.5;z-index:0;pointer-events:none;
+}
+img{max-width:100%;display:block}
+a{color:inherit}
+h1,h2,h3,h4{font-weight:600;line-height:1.08;letter-spacing:-.01em;margin:0}
+p{margin:0}
+::selection{background:var(--amber);color:#111}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px;border-radius:4px}
+
+/* ============ layout ============ */
+.wrap{width:min(var(--maxw),100% - 2*var(--gut));margin-inline:auto}
+main{position:relative;z-index:1;padding-bottom:clamp(48px,7vw,90px)}
+section{position:relative;z-index:1}
+.section{padding-block:clamp(44px,6vw,76px) 0}
+.section-head{display:grid;gap:0;margin-bottom:clamp(20px,3vw,32px)}
+.eyebrow{display:inline-flex;align-items:center;gap:9px;font-size:.78rem;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft)}
+.eyebrow .num{display:grid;place-items:center;min-width:30px;height:30px;padding:0 6px;border:2px solid var(--ink);border-radius:9px;background:var(--cyan);box-shadow:2px 2px 0 var(--ink);font-size:.8rem;letter-spacing:0;color:#111}
+.section-title{font-size:clamp(1.6rem,3.1vw,2.3rem);margin-top:12px;max-width:22ch}
+.section-lead{max-width:64ch;color:var(--ink-soft);font-size:1.02rem;margin-top:10px}
+.card{background:var(--card);border:3px solid var(--ink);border-radius:var(--radius);box-shadow:var(--shadow)}
+
+/* ============ nav ============ */
+.nav{position:sticky;top:12px;z-index:60;margin-top:14px}
+.nav-inner{
+  display:flex;align-items:center;gap:14px;justify-content:space-between;
+  background:#fffdf4;border:3px solid var(--ink);border-radius:18px;
+  box-shadow:var(--shadow-sm);padding:9px 10px 9px 14px;
+}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;font-weight:600;font-size:1.02rem;letter-spacing:-.01em;white-space:nowrap}
+.brand-mark{width:30px;height:30px;border:3px solid var(--ink);border-radius:8px;background:var(--magenta);box-shadow:2px 2px 0 var(--ink);display:grid;place-items:center;font-size:.72rem;font-weight:700;color:#fff;letter-spacing:-.02em}
+.nav-links{display:flex;align-items:center;gap:2px;list-style:none;margin:0;padding:0;overflow-x:auto;scrollbar-width:none}
+.nav-links::-webkit-scrollbar{display:none}
+.nav-links a{display:inline-block;padding:7px 11px;border-radius:9px;text-decoration:none;font-size:.94rem;font-weight:500;color:var(--ink-soft);white-space:nowrap}
+.nav-links a:hover{background:var(--cream);color:#111}
+.nav-cta{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.btn{
+  display:inline-flex;align-items:center;gap:9px;border:3px solid var(--ink);border-radius:12px;
+  padding:10px 16px;font:inherit;font-weight:600;font-size:.95rem;line-height:1.2;
+  text-decoration:none;cursor:pointer;background:#fff;color:#111;box-shadow:5px 5px 0 var(--ink);
+  transition:transform .12s ease,box-shadow .12s ease,background .12s ease;
+}
+.btn:hover{transform:translate(-2px,-2px);box-shadow:7px 7px 0 var(--ink)}
+.btn:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--ink)}
+.btn-amber{background:var(--amber)}
+.btn-cyan{background:var(--cyan)}
+.btn-magenta{background:var(--magenta);color:#fff}
+.btn-sm{padding:7px 12px;font-size:.88rem;border-width:2px;box-shadow:3px 3px 0 var(--ink);border-radius:10px}
+.btn-sm:hover{box-shadow:5px 5px 0 var(--ink)}
+.btn .ico{width:18px;height:18px;flex-shrink:0}
+
+/* ============ hero ============ */
+.hero{padding-block:clamp(30px,4.5vw,56px) 0}
+.hero-grid{display:grid;grid-template-columns:1.12fr .88fr;gap:clamp(26px,4vw,58px);align-items:center}
+.hero-title{font-size:clamp(2.5rem,6.4vw,4.4rem);letter-spacing:-.035em;line-height:.94}
+.hero-sub{margin-top:18px;font-size:clamp(1.02rem,1.6vw,1.24rem);font-weight:400;color:#242424;max-width:44ch}
+.hero-sub b{font-weight:600}
+.pill-row{display:flex;flex-wrap:wrap;gap:9px;margin-top:22px;padding:0;list-style:none}
+.pill{
+  display:inline-flex;align-items:center;gap:7px;background:#fff;border:2px solid var(--ink);border-radius:999px;
+  padding:5px 12px;font-size:.83rem;font-weight:500;box-shadow:2px 2px 0 var(--ink);white-space:nowrap;
+}
+.pill .dot{width:9px;height:9px;border-radius:50%;border:2px solid var(--ink);flex-shrink:0}
+.hero-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+.repo-strip{display:flex;flex-direction:column;align-items:flex-start;gap:5px;margin-top:18px;font-size:.84rem;color:var(--ink-soft)}
+.repo-strip a{overflow-wrap:anywhere;text-decoration:none;border-bottom:2px solid rgba(43,79,228,.35);font-weight:500;color:#1f3fc4}
+.repo-strip a:hover{border-bottom-color:#1f3fc4}
+.repo-strip .sep{opacity:.4}
+
+/* hero flow card */
+.flow-card{background:#fff;border:3px solid var(--ink);border-radius:var(--radius);box-shadow:9px 9px 0 var(--ink);padding:18px 18px 16px}
+.flow-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.flow-head span{font-size:.74rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-soft)}
+.flow-head .tag{font-family:var(--mono);font-size:.7rem;letter-spacing:.02em;text-transform:none;background:var(--cream);border:2px solid var(--ink);border-radius:6px;padding:2px 7px;color:#111}
+.flow{position:relative}
+.flow-rail{position:absolute;left:17px;top:22px;bottom:22px;width:3px;background:var(--ink);opacity:.9;border-radius:2px}
+.flow-step{position:relative;display:grid;grid-template-columns:36px 1fr;gap:13px;align-items:center;padding:7px 0}
+.flow-dot{width:36px;height:36px;border:3px solid var(--ink);border-radius:10px;box-shadow:2px 2px 0 var(--ink);display:grid;place-items:center;font-size:.78rem;font-weight:700;position:relative;z-index:1}
+.flow-label{font-weight:600;font-size:.96rem;line-height:1.2}
+.flow-note{font-size:.79rem;color:var(--ink-soft);line-height:1.3}
+.flow-out{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding:10px 12px;border:3px solid var(--ink);border-radius:11px;background:var(--cream);box-shadow:3px 3px 0 var(--ink)}
+.flow-out .lbl{font-size:.74rem;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:#5a4a00}
+.flow-out .val{font-family:var(--mono);font-size:1.12rem;font-weight:600;letter-spacing:.14em}
+.doodle{display:none;position:absolute;z-index:0;opacity:.9;pointer-events:none;user-select:none;line-height:1}
+@media (min-width:1200px){.doodle{display:block}}
+
+/* ============ abstract ============ */
+.abstract-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:clamp(16px,2.4vw,24px);align-items:stretch}
+.abstract-card{padding:clamp(20px,2.6vw,30px);background:var(--card-cream)}
+.abstract-card p{font-size:clamp(1rem,1.5vw,1.1rem);line-height:1.62;color:#1d1d1d}
+.abstract-card p + p{margin-top:12px;font-size:.98rem;color:var(--ink-soft)}
+.abstract-card .kicker{font-family:var(--mono);font-size:.74rem;letter-spacing:.06em;color:#5a4a00;background:var(--cream);border:2px solid var(--ink);border-radius:6px;padding:3px 8px;display:inline-block;margin-bottom:14px}
+.obj-card{padding:clamp(16px,2.2vw,22px)}
+.obj-card h3{font-size:.78rem;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-soft);margin-bottom:12px}
+.obj-list{list-style:none;margin:0;padding:0;display:grid;gap:9px}
+.obj-list li{display:grid;grid-template-columns:28px 1fr;gap:11px;align-items:start;font-size:.94rem;line-height:1.4;padding:7px 0;border-top:2px dashed rgba(17,17,17,.14)}
+.obj-list li:first-child{border-top:0;padding-top:0}
+.obj-list .n{width:26px;height:26px;border:2px solid var(--ink);border-radius:8px;display:grid;place-items:center;font-size:.78rem;font-weight:700;box-shadow:2px 2px 0 var(--ink)}
+
+/* ============ dataset ============ */
+.stat-row{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(12px,2vw,18px);margin-bottom:clamp(16px,2.4vw,22px)}
+.stat{padding:16px 18px;border:3px solid var(--ink);border-radius:14px;box-shadow:var(--shadow-sm);background:#fff}
+.stat .v{font-size:clamp(1.5rem,3vw,2.05rem);font-weight:600;letter-spacing:-.02em;line-height:1}
+.stat .k{font-size:.78rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-soft);margin-top:7px}
+.stat .s{font-size:.83rem;color:var(--ink-soft);margin-top:6px;line-height:1.35}
+.data-grid{display:grid;grid-template-columns:1fr 1fr;gap:clamp(16px,2.4vw,24px);align-items:stretch}
+.panel{padding:clamp(18px,2.4vw,26px)}
+.panel h3{font-size:1.06rem;margin-bottom:4px}
+.panel .cap{font-size:.83rem;color:var(--ink-soft);margin-bottom:16px}
+.split-table{width:100%;border-collapse:collapse;font-size:.95rem}
+.split-table th{text-align:left;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-soft);padding:0 0 8px;font-weight:600}
+.split-table td{padding:9px 0;border-top:2px solid rgba(17,17,17,.12)}
+.split-table td:last-child,.split-table th:last-child{text-align:right}
+.split-table tr.total td{border-top:3px solid var(--ink);font-weight:600}
+.split-table .swatch{display:inline-block;width:11px;height:11px;border:2px solid var(--ink);border-radius:3px;margin-right:8px;vertical-align:-1px}
+.share-bar{display:flex;height:14px;border:2px solid var(--ink);border-radius:4px;overflow:hidden;margin:6px 0 12px;background:#fff}
+.share-bar i{display:block;height:100%}
+.share-bar i + i{border-left:2px solid var(--ink)}
+.bars{display:flex;align-items:flex-end;gap:10px;height:152px;padding-top:4px}
+.bars .bar{flex:1;display:grid;grid-template-rows:auto 1fr auto;align-items:end;justify-items:center;gap:6px;height:100%}
+.bars .bar i{display:block;width:100%;align-self:stretch;border:3px solid var(--ink);border-radius:6px 6px 0 0;box-shadow:3px 3px 0 rgba(17,17,17,.85)}
+.bars .bv{font-size:.7rem;font-weight:600;color:var(--ink-soft);letter-spacing:.02em}
+.bars .bx{font-size:.76rem;font-weight:600;color:#242424}
+.notes{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:9px}
+.notes li{display:grid;grid-template-columns:18px 1fr;gap:10px;font-size:.9rem;line-height:1.42;color:#242424}
+.notes .tick{width:16px;height:16px;border:2px solid var(--ink);border-radius:4px;background:var(--cyan);margin-top:2px}
+
+/* ============ pipeline stepper ============ */
+.stepper{display:grid;grid-template-columns:296px 1fr;gap:clamp(16px,2.4vw,24px);align-items:stretch}
+.stage-tabs{display:grid;gap:8px;list-style:none;margin:0;padding:0}
+.stage-tab{
+  display:grid;grid-template-columns:30px 1fr;gap:11px;align-items:center;text-align:left;width:100%;
+  padding:10px 12px;border:3px solid var(--ink);border-radius:12px;background:#fff;cursor:pointer;
+  font:inherit;font-weight:500;font-size:.94rem;color:#111;box-shadow:3px 3px 0 var(--ink);
+  transition:transform .12s ease,box-shadow .12s ease,background .12s ease;
+}
+.stage-tab .sn{width:26px;height:26px;border:2px solid var(--ink);border-radius:8px;display:grid;place-items:center;font-size:.78rem;font-weight:700;background:#fff}
+.stage-tab:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--ink)}
+.stage-tab[aria-selected="true"]{background:var(--stage,var(--cream));box-shadow:5px 5px 0 var(--ink);transform:translate(-2px,-2px)}
+.stage-tab[aria-selected="true"] .sn{background:#fff}
+.stage-panel{padding:clamp(20px,2.6vw,30px);min-height:330px;position:relative;overflow:hidden}
+.stage-panel::before{content:"";position:absolute;inset:0 0 auto 0;height:8px;background:var(--stage,var(--cyan));border-bottom:3px solid var(--ink)}
+.stage-panel .step-kicker{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:6px 0 12px}
+.stage-panel .step-kicker .badge{font-family:var(--mono);font-size:.72rem;letter-spacing:.04em;background:var(--cream);border:2px solid var(--ink);border-radius:6px;padding:2px 8px}
+.stage-panel h3{font-size:clamp(1.24rem,2.2vw,1.6rem);margin-bottom:10px}
+.stage-panel p.desc{color:#242424;font-size:1rem;max-width:62ch}
+.stage-list{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:9px}
+.stage-list li{position:relative;padding-left:26px;font-size:.92rem;color:#2b2b2b;line-height:1.5}
+.stage-list li::before{content:"";position:absolute;left:0;top:.42em;width:10px;height:10px;border:2px solid var(--ink);border-radius:3px;background:var(--stage,var(--cyan))}
+.stage-foot{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px;padding-top:16px;border-top:2px dashed rgba(17,17,17,.16)}
+.chip{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:.74rem;background:#fff;border:2px solid var(--ink);border-radius:6px;padding:3px 8px}
+.stage-count{font-size:.78rem;color:var(--ink-soft);letter-spacing:.08em;text-transform:uppercase;font-weight:600}
+
+/* ============ ablation bench ============ */
+.bench{padding:0;overflow:hidden}
+.bench-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:clamp(16px,2.2vw,22px) clamp(18px,2.4vw,26px);background:var(--cream);border-bottom:3px solid var(--ink)}
+.bench-head h3{font-size:1.14rem}
+.bench-head .sub{font-size:.85rem;color:#4a3c00;margin-top:3px}
+.flag{
+  display:inline-flex;align-items:center;gap:8px;background:var(--magenta);color:#fff;border:3px solid var(--ink);
+  border-radius:10px;padding:6px 11px;font-size:.76rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;
+  box-shadow:3px 3px 0 var(--ink);white-space:nowrap;
+}
+.bench-body{padding:clamp(18px,2.4vw,26px);display:grid;gap:clamp(18px,2.4vw,26px)}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:clamp(14px,2vw,22px)}
+.ctrl-group{display:grid;gap:8px}
+.ctrl-group .lab{font-size:.72rem;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-soft)}
+.segmented{display:flex;flex-wrap:wrap;gap:6px}
+.seg{
+  font:inherit;font-size:.85rem;font-weight:500;padding:6px 11px;border:2px solid var(--ink);border-radius:8px;
+  background:#fff;cursor:pointer;color:#111;box-shadow:2px 2px 0 var(--ink);transition:transform .1s ease,background .1s ease;
+}
+.seg:hover{background:#f4f1e2}
+.seg[aria-checked="true"]{background:var(--amber);box-shadow:3px 3px 0 var(--ink);font-weight:600}
+.seg:active{transform:translate(1px,1px)}
+.bench-grid{display:grid;grid-template-columns:minmax(0,1.02fr) minmax(0,1fr);gap:clamp(16px,2.2vw,24px);align-items:stretch}
+.preview-box{border:3px solid var(--ink);border-radius:12px;background:#fff;padding:12px;box-shadow:3px 3px 0 var(--ink);display:flex;flex-direction:column}
+.canvas-holder{position:relative;border:2px solid var(--ink);border-radius:8px;overflow:hidden;background:#f4f1e2;flex:1 1 auto;display:flex;align-items:center;justify-content:center;min-height:200px}
+canvas{display:block;width:100%;height:100%;object-fit:contain}
+.canvas-cap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;padding-top:12px;font-size:.78rem;color:var(--ink-soft)}
+.canvas-cap .mono{font-family:var(--mono);font-size:.76rem}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.metric{border:3px solid var(--ink);border-radius:11px;padding:10px 12px;background:#fff;box-shadow:3px 3px 0 var(--ink)}
+.metric .mk{font-size:.7rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-soft)}
+.metric .mv{font-size:1.4rem;font-weight:600;letter-spacing:-.02em;line-height:1.1;margin-top:3px}
+.metric .mv small{font-size:.72rem;font-weight:500;color:var(--ink-soft);letter-spacing:0}
+.metric .mbar{height:8px;border:2px solid var(--ink);border-radius:4px;margin-top:8px;background:#f2efe2;overflow:hidden}
+.metric .mbar i{display:block;height:100%;background:var(--blue);transition:width .35s ease}
+.decode{margin-top:14px;border:3px solid var(--ink);border-radius:11px;padding:12px;background:var(--card-cream);box-shadow:3px 3px 0 var(--ink)}
+.decode .dl{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.72rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-soft);margin-bottom:10px}
+.cells{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}
+.cell{border:2px solid var(--ink);border-radius:8px;background:#fff;padding:7px 4px 6px;text-align:center}
+.cell .ch{font-family:var(--mono);font-size:1.1rem;font-weight:600;line-height:1.1}
+.cell .cf{height:6px;border:2px solid var(--ink);border-radius:3px;margin-top:6px;background:#eee;overflow:hidden}
+.cell .cf i{display:block;height:100%;background:var(--violet)}
+.decode-out{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;font-size:.82rem;color:var(--ink-soft)}
+.decode-out b{font-family:var(--mono);font-size:1rem;letter-spacing:.14em;color:#111}
+.bench-note{font-size:.82rem;color:#4a3c00;background:var(--cream);border-top:3px solid var(--ink);padding:12px clamp(18px,2.4vw,26px);display:flex;gap:10px;align-items:flex-start;line-height:1.45}
+.bench-note .ast{font-weight:700}
+
+/* ============ team ============ */
+.team-grid{display:grid;grid-template-columns:1fr 1fr;gap:clamp(14px,2.2vw,20px)}
+.member{padding:clamp(16px,2.2vw,22px);display:grid;gap:8px;align-content:start}
+.member .mh{display:flex;align-items:center;gap:10px}
+.member .mn{font-family:var(--mono);font-size:.72rem;font-weight:600;letter-spacing:.06em;border:2px solid var(--ink);border-radius:6px;padding:2px 7px;background:var(--accent,var(--cyan))}
+.member h3{font-size:1.02rem;line-height:1.25}
+.member p{font-size:.88rem;color:var(--ink-soft);line-height:1.45}
+.member .owns{font-family:var(--mono);font-size:.74rem;color:#1f3fc4;text-decoration:none;border-bottom:2px solid rgba(43,79,228,.3);justify-self:start;word-break:break-word}
+.member .owns:hover{border-bottom-color:#1f3fc4}
+.stack{margin-top:clamp(16px,2.4vw,24px);padding:clamp(16px,2.2vw,22px);display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;background:var(--card-cream)}
+.stack .sl{font-size:.74rem;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-soft)}
+.stack .pills{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0;padding:0}
+
+/* ============ footer ============ */
+.footer{margin-top:clamp(44px,6vw,76px);padding:clamp(20px,2.6vw,30px);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:18px}
+.footer .fnote{font-size:.86rem;color:var(--ink-soft);max-width:52ch;line-height:1.5}
+.footer .flinks{display:flex;flex-wrap:wrap;gap:10px}
+.top-link{position:fixed;right:18px;bottom:18px;z-index:70;width:46px;height:46px;display:grid;place-items:center;opacity:0;visibility:hidden;transform:translateY(8px);transition:opacity .2s ease,transform .2s ease;border:3px solid var(--ink);border-radius:12px;background:var(--amber);box-shadow:3px 3px 0 var(--ink);text-decoration:none;font-size:1.1rem;font-weight:700}
+
+.top-link.is-on{opacity:1;visibility:visible;transform:none}
+
+/* ============ responsive ============ */
+@media (max-width:1000px){
+  .hero-grid{grid-template-columns:1fr;gap:30px}
+  .flow-card{max-width:520px}
+  .stepper{grid-template-columns:1fr}
+  .stage-tabs{grid-template-columns:repeat(3,1fr)}
+  .bench-grid{grid-template-columns:1fr}
+  .abstract-grid{grid-template-columns:1fr}
+}
+@media (max-width:820px){
+  .doodle{display:none}
+  .nav-inner{flex-wrap:wrap;gap:6px 8px}
+  .nav-inner > nav{order:3;width:100%;border-top:2px dashed rgba(17,17,17,.18);padding-top:6px;margin-top:2px}
+  .nav-links{display:flex;width:100%;justify-content:space-between}
+  .nav-links a{padding:5px 4px;font-size:.87rem}
+  .data-grid{grid-template-columns:1fr}
+  .controls{grid-template-columns:1fr}
+  .team-grid{grid-template-columns:1fr}
+  .stat-row{grid-template-columns:1fr 1fr}
+  .stat-row .stat:first-child{grid-column:1 / -1}
+  .nav-inner{padding:9px 10px}
+}
+@media (max-width:560px){
+  .stage-tabs{grid-template-columns:1fr 1fr}
+  .stage-tab{grid-template-columns:24px 1fr;gap:8px;padding:9px 10px;font-size:.85rem}
+  .stage-tab .sn{width:22px;height:22px;font-size:.7rem}
+  .metrics{grid-template-columns:1fr 1fr}
+  .cells{grid-template-columns:repeat(5,1fr);gap:5px}
+  .cell .ch{font-size:.95rem}
+  .stat-row{grid-template-columns:1fr}
+  .stat-row .stat:first-child{grid-column:auto}
+  .hero-title{font-size:clamp(2.2rem,11vw,3rem)}
+  .btn{padding:10px 13px;font-size:.9rem}
+  .hero-actions .btn{flex:1 1 auto;justify-content:center}
+  .footer{flex-direction:column;align-items:flex-start}
+  .top-link{width:40px;height:40px;right:12px;bottom:12px}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation-duration:.001ms !important;transition-duration:.001ms !important}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main" style="position:absolute;left:-9999px;top:0;background:#fff;border:3px solid #111;padding:10px 14px;z-index:100" onfocus="this.style.left='12px'" onblur="this.style.left='-9999px'">Skip to content</a>
+
+<header class="nav wrap">
+  <div class="nav-inner">
+    <a class="brand" href="#top">
+      <span class="brand-mark" aria-hidden="true">CS</span>
+      CAPTCHA-Scope
+    </a>
+    <nav aria-label="Sections">
+      <ul class="nav-links">
+        <li><a href="#abstract">Abstract</a></li>
+        <li><a href="#dataset">Dataset</a></li>
+        <li><a href="#pipeline">Pipeline</a></li>
+        <li><a href="#bench">Bench</a></li>
+        <li><a href="#team">Team</a></li>
+      </ul>
+    </nav>
+    <div class="nav-cta">
+      <a class="btn btn-sm btn-amber" href="https://github.com/Mohamedashraf2005/captcha-scope-crnn" target="_blank" rel="noopener">
+        <svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+      </a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+<a id="top"></a>
+
+<!-- ============ HERO ============ -->
+<section class="hero wrap">
+  <span class="doodle" aria-hidden="true" style="left:-44px;top:6px;font-size:26px;color:var(--amber)">✳</span>
+
+  <div class="hero-grid">
+    <div class="hero-copy">
+      <p class="eyebrow"><span class="num" style="background:var(--magenta);color:#fff">01</span> Computer vision · sequence recognition</p>
+      <h1 class="hero-title" style="margin-top:14px">CAPTCHA&#8209;Scope</h1>
+      <p class="hero-sub">End-to-end alphanumeric CAPTCHA recognition using computer vision and a <b>custom CRNN</b>.</p>
+      <p style="margin-top:12px;color:var(--ink-soft);max-width:46ch">One image in, a character sequence out. No character segmentation, no per-glyph classifier: a convolutional encoder reads the whole image, a BiLSTM reads the sequence, and CTC decodes the text.</p>
+
+      <ul class="pill-row" aria-label="Project highlights">
+        <li class="pill"><span class="dot" style="background:var(--amber)"></span>PyTorch</li>
+        <li class="pill"><span class="dot" style="background:var(--cyan)"></span>ResNet-18 / MobileNetV3-Small</li>
+        <li class="pill"><span class="dot" style="background:var(--violet)"></span>BiLSTM + CTC</li>
+        <li class="pill"><span class="dot" style="background:var(--magenta)"></span>40K–50K subset</li>
+        <li class="pill"><span class="dot" style="background:var(--blue)"></span>Flask</li>
+      </ul>
+
+      <div class="hero-actions">
+        <a class="btn btn-amber" href="https://github.com/Mohamedashraf2005/captcha-scope-crnn" target="_blank" rel="noopener">
+          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+          View the repo
+        </a>
+        <a class="btn btn-cyan" href="#bench">Try the bench <span aria-hidden="true">↓</span></a>
+      </div>
+
+      <p class="repo-strip">
+        <a href="https://github.com/Mohamedashraf2005/captcha-scope-crnn" target="_blank" rel="noopener">github.com/Mohamedashraf2005/captcha-scope-crnn</a>
+        <span style="font-size:.8rem">branch <b>main</b> · public · last push 24 Dec 2026</span>
+      </p>
+    </div>
+
+    <aside class="flow-card" aria-label="Model architecture at a glance">
+      <div class="flow-head">
+        <span>Architecture</span>
+        <span class="tag">1 image → 4–8 chars</span>
+      </div>
+      <div class="flow">
+        <div class="flow-rail" aria-hidden="true"></div>
+        <div class="flow-step">
+          <div class="flow-dot" style="background:var(--cyan)">01</div>
+          <div><div class="flow-label">Input image</div><div class="flow-note">Grayscale CAPTCHA, 234×92 sample</div></div>
+        </div>
+        <div class="flow-step">
+          <div class="flow-dot" style="background:var(--amber)">02</div>
+          <div><div class="flow-label">Preprocess</div><div class="flow-note">OpenCV, then resize + pad to 32×256</div></div>
+        </div>
+        <div class="flow-step">
+          <div class="flow-dot" style="background:var(--blue)">03</div>
+          <div><div class="flow-label">CNN backbone</div><div class="flow-note">ResNet-18 or MobileNetV3-Small</div></div>
+        </div>
+        <div class="flow-step">
+          <div class="flow-dot" style="background:var(--violet)">04</div>
+          <div><div class="flow-label">Sequence model</div><div class="flow-note">2-layer BiLSTM over the feature strip</div></div>
+        </div>
+        <div class="flow-step">
+          <div class="flow-dot" style="background:var(--magenta)">05</div>
+          <div><div class="flow-label">CTC decode</div><div class="flow-note">62 characters + blank, variable length</div></div>
+        </div>
+      </div>
+      <div class="flow-out">
+        <span class="lbl">Decoded text</span>
+        <span class="val">aB3dK</span>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ============ 02 ABSTRACT ============ -->
+<section class="section wrap" id="abstract">
+  <div class="section-head">
+    <p class="eyebrow"><span class="num" style="background:var(--amber)">02</span> Abstract &amp; objectives</p>
+    <h2 class="section-title">What the model does, and what we set out to prove</h2>
+  </div>
+  <div class="abstract-grid">
+    <div class="card abstract-card">
+      <span class="kicker">segmentation-free OCR</span>
+      <p>CAPTCHA-Scope reads alphanumeric CAPTCHAs as a sequence, not as a set of glyphs. A convolutional network turns the whole image into a strip of features; a two-layer BiLSTM reads that strip in both directions; CTC turns the per-frame predictions into text of any length between 4 and 8 characters. Nothing has to be cropped, centred or segmented first.</p>
+      <p>The project is an ablation study as much as a model. Every variant runs through the same data pipeline and the same metrics, so the question stays honest: which backbone pays for itself, whether OpenCV preprocessing helps or hurts, and how far conservative augmentation carries a training split of a few tens of thousands of images.</p>
+    </div>
+    <div class="card obj-card">
+      <h3>Six objectives</h3>
+      <ol class="obj-list">
+        <li><span class="n" style="background:var(--cyan)">1</span><span>Read whole images, not glyphs: one segmentation-free model from pixels to text.</span></li>
+        <li><span class="n" style="background:var(--amber)">2</span><span>Build a clean subset: 40K–50K images, exact-label dedup, length-stratified 80/10/10 split.</span></li>
+        <li><span class="n" style="background:var(--magenta)">3</span><span>Compare backbones: ResNet-18 against MobileNetV3-Small under one training recipe.</span></li>
+        <li><span class="n" style="background:var(--blue)">4</span><span>Test the pixels: OpenCV preprocessing and label-preserving augmentation, measured rather than assumed.</span></li>
+        <li><span class="n" style="background:var(--violet)">5</span><span>Report honestly: Character Accuracy, Exact Match, CER and latency for every variant.</span></li>
+        <li><span class="n" style="background:var(--cyan)">6</span><span>Make it usable: a small Flask demo that takes an upload and returns the decoded text.</span></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 03 DATASET ============ -->
+<section class="section wrap" id="dataset">
+  <div class="section-head">
+    <p class="eyebrow"><span class="num" style="background:var(--blue);color:#fff">03</span> Dataset &amp; sampling</p>
+    <h2 class="section-title">45,000 images, drawn with a purpose</h2>
+    <p class="section-lead">The full <span style="font-family:var(--mono);font-size:.92em">szili2011/captcha-ocr-dataset</span> is around 1.8M images. Training runs on a streamed 40K–50K subset with a split that is balanced by label length, so a 4-character CAPTCHA and an 8-character one are equally represented.</p>
+  </div>
+
+  <div class="stat-row">
+    <div class="stat">
+      <div class="v">45,000</div>
+      <div class="k">Images in the subset</div>
+      <div class="s">Streamed from the Kaggle dataset, audited before training.</div>
+    </div>
+    <div class="stat">
+      <div class="v">62</div>
+      <div class="k">Character classes</div>
+      <div class="s">a–z, A–Z, 0–9, plus the CTC blank at index 0.</div>
+    </div>
+    <div class="stat">
+      <div class="v">4–8</div>
+      <div class="k">Characters per label</div>
+      <div class="s">Variable length, which is why the head is CTC and not a classifier.</div>
+    </div>
+  </div>
+
+  <div class="data-grid">
+    <div class="card panel">
+      <h3>Split</h3>
+      <p class="cap">80 / 10 / 10, stratified by label length.</p>
+      <table class="split-table">
+        <thead><tr><th scope="col">Split</th><th scope="col">Images</th><th scope="col">Share</th></tr></thead>
+        <tbody>
+          <tr><td><span class="swatch" style="background:var(--cyan)"></span>Train</td><td>36,000</td><td>80%</td></tr>
+          <tr><td><span class="swatch" style="background:var(--amber)"></span>Validation</td><td>4,500</td><td>10%</td></tr>
+          <tr><td><span class="swatch" style="background:var(--magenta)"></span>Test</td><td>4,500</td><td>10%</td></tr>
+          <tr class="total"><td>Total</td><td>45,000</td><td>100%</td></tr>
+        </tbody>
+      </table>
+      <div class="share-bar" aria-hidden="true">
+        <i style="width:80%;background:var(--cyan)"></i><i style="width:10%;background:var(--amber)"></i><i style="width:10%;background:var(--magenta)"></i>
+      </div>
+      <p style="font-size:.8rem;color:var(--ink-soft);margin-top:10px">Counts match <a href="https://github.com/Mohamedashraf2005/captcha-scope-crnn/blob/main/experiments/dataset_audit.json" target="_blank" rel="noopener" style="color:#1f3fc4">experiments/dataset_audit.json</a>.</p>
+    </div>
+
+    <div class="card panel">
+      <h3>Length stratification</h3>
+      <p class="cap">9,000 images per label length, in every split.</p>
+      <div class="bars" role="img" aria-label="Bar chart: 9,000 images for each label length from 4 to 8 characters.">
+        <div class="bar"><span class="bv">9,000</span><i style="background:var(--cyan)"></i><span class="bx">4</span></div>
+        <div class="bar"><span class="bv">9,000</span><i style="background:var(--amber)"></i><span class="bx">5</span></div>
+        <div class="bar"><span class="bv">9,000</span><i style="background:var(--magenta)"></i><span class="bx">6</span></div>
+        <div class="bar"><span class="bv">9,000</span><i style="background:var(--blue)"></i><span class="bx">7</span></div>
+        <div class="bar"><span class="bv">9,000</span><i style="background:var(--violet)"></i><span class="bx">8</span></div>
+      </div>
+      <ul class="notes">
+        <li><span class="tick" aria-hidden="true"></span><span>Exact-label dedup inside each split, and a check that no label or file path crosses splits.</span></li>
+        <li><span class="tick" aria-hidden="true"></span><span>Equal counts at every length from 4 to 8, so the metric is not dominated by short strings.</span></li>
+        <li><span class="tick" aria-hidden="true"></span><span>Scaling rule: the same sampler grows the subset to 80K if a backbone needs more data.</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 04 PIPELINE ============ -->
+<section class="section wrap" id="pipeline">
+  <div class="section-head">
+    <p class="eyebrow"><span class="num" style="background:var(--violet);color:#fff">04</span> End-to-end pipeline</p>
+    <h2 class="section-title">Six stages, one path from image to text</h2>
+    <p class="section-lead">Pick a stage to see what it does and which file in the repo owns it.</p>
+  </div>
+
+  <div class="stepper">
+    <div class="stage-tabs" role="tablist" aria-label="Pipeline stages" aria-orientation="vertical">
+      <button class="stage-tab" role="tab" id="tab-1" aria-controls="panel-1" aria-selected="true" style="--stage:var(--cyan)"><span class="sn">1</span><span>Data &amp; audit</span></button>
+      <button class="stage-tab" role="tab" id="tab-2" aria-controls="panel-2" aria-selected="false" tabindex="-1" style="--stage:var(--amber)"><span class="sn">2</span><span>Preprocessing</span></button>
+      <button class="stage-tab" role="tab" id="tab-3" aria-controls="panel-3" aria-selected="false" tabindex="-1" style="--stage:var(--blue)"><span class="sn">3</span><span>Augmentation</span></button>
+      <button class="stage-tab" role="tab" id="tab-4" aria-controls="panel-4" aria-selected="false" tabindex="-1" style="--stage:var(--violet)"><span class="sn">4</span><span>CRNN model</span></button>
+      <button class="stage-tab" role="tab" id="tab-5" aria-controls="panel-5" aria-selected="false" tabindex="-1" style="--stage:var(--magenta)"><span class="sn">5</span><span>Train &amp; evaluate</span></button>
+      <button class="stage-tab" role="tab" id="tab-6" aria-controls="panel-6" aria-selected="false" tabindex="-1" style="--stage:var(--amber)"><span class="sn">6</span><span>Flask demo</span></button>
+    </div>
+
+    <div class="card stage-panel" id="panel-1" role="tabpanel" aria-labelledby="tab-1" tabindex="0" style="--stage:var(--cyan)">
+      <div class="step-kicker"><span class="badge">STAGE 01</span><span class="stage-count">data</span></div>
+      <h3>Stream a subset, then audit it</h3>
+      <p class="desc">The dataset is streamed from Kaggle instead of downloaded whole, so a run only needs the images it samples, not the full collection. Before any training, the audit checks the things that quietly ruin a score: duplicate labels, split leakage, and length imbalance.</p>
+      <ul class="stage-list">
+        <li>Grayscale PNGs with labels of 4–8 characters from a–z, A–Z and 0–9.</li>
+        <li>Exact-label dedup inside each split, plus a check that no label or path appears in two splits.</li>
+        <li>Length-stratified 80/10/10 split; the same sampler scales to 80K when a variant needs more data.</li>
+      </ul>
+      <div class="stage-foot"><span class="chip">Dataset Exploration &amp; Preparation.ipynb</span><span class="chip">experiments/dataset_audit.json</span></div>
+    </div>
+
+    <div class="card stage-panel" id="panel-2" role="tabpanel" aria-labelledby="tab-2" tabindex="0" hidden style="--stage:var(--amber)">
+      <div class="step-kicker"><span class="badge">STAGE 02</span><span class="stage-count">OpenCV</span></div>
+      <h3>Four preprocessing variants, one at a time</h3>
+      <p class="desc">Preprocessing is treated as a variable, not a ritual. Each run applies exactly one method, so a difference in the metrics can be attributed to it rather than to a chain of filters.</p>
+      <ul class="stage-list">
+        <li>Methods: <span style="font-family:var(--mono);font-size:.9em">raw</span>, <span style="font-family:var(--mono);font-size:.9em">gaussian</span>, <span style="font-family:var(--mono);font-size:.9em">clahe</span>, <span style="font-family:var(--mono);font-size:.9em">adaptive_threshold</span>.</li>
+        <li>Resize and pad to a 32×256 canvas without stretching the characters out of shape.</li>
+        <li>Pixels normalised to [-1, 1] before they reach the network.</li>
+      </ul>
+      <div class="stage-foot"><span class="chip">preprocessing/preprocessing.py</span><span class="chip">32 × 256</span></div>
+    </div>
+
+    <div class="card stage-panel" id="panel-3" role="tabpanel" aria-labelledby="tab-3" tabindex="0" hidden style="--stage:var(--blue)">
+      <div class="step-kicker"><span class="badge">STAGE 03</span><span class="stage-count">augmentation</span></div>
+      <h3>Small, label-preserving transforms</h3>
+      <p class="desc">Augmentation changes pixels only; the label never moves. Magnitudes stay deliberately low, because an aggressive warp can crop a character and turn a clean sample into a wrong one.</p>
+      <ul class="stage-list">
+        <li>Rotation ±3°, translation up to 2.5% of each axis, brightness and contrast 0.90–1.10, mild Gaussian noise.</li>
+        <li>A guard band is added before the affine transform so characters are not clipped at the border.</li>
+        <li>Training split only: validation and test stay untouched.</li>
+      </ul>
+      <div class="stage-foot"><span class="chip">augmentation/augmentation.py</span><span class="chip">train split only</span></div>
+    </div>
+
+    <div class="card stage-panel" id="panel-4" role="tabpanel" aria-labelledby="tab-4" tabindex="0" hidden style="--stage:var(--violet)">
+      <div class="step-kicker"><span class="badge">STAGE 04</span><span class="stage-count">model</span></div>
+      <h3>A CRNN with the backbone as the variable</h3>
+      <p class="desc">The classic CRNN stack: a convolutional encoder, a recurrent layer over the width axis, and a CTC head. The backbone is the part under test, so everything above it stays identical between runs.</p>
+      <ul class="stage-list">
+        <li>Feature extractor: ResNet-18 or MobileNetV3-Small, compared under one recipe.</li>
+        <li>2-layer BiLSTM reading the feature strip in both directions.</li>
+        <li>63 output classes: 62 characters plus the CTC blank.</li>
+      </ul>
+      <div class="stage-foot"><span class="chip">PyTorch</span><span class="chip">modelling/CRNN_Modeling.ipynb</span><span class="chip">CTC loss</span></div>
+    </div>
+
+    <div class="card stage-panel" id="panel-5" role="tabpanel" aria-labelledby="tab-5" tabindex="0" hidden style="--stage:var(--magenta)">
+      <div class="step-kicker"><span class="badge">STAGE 05</span><span class="stage-count">evaluation</span></div>
+      <h3>One table, four metrics</h3>
+      <p class="desc">Every variant is scored on the same held-out test split. Character Accuracy is the headline, but Exact Match is the one a user feels: a 7-of-8-character read is still a failed CAPTCHA.</p>
+      <ul class="stage-list">
+        <li>Character Accuracy, Exact Match, Character Error Rate and inference latency.</li>
+        <li>Grid: backbone × preprocessing, with and without augmentation.</li>
+        <li>Results and audit files land in <span style="font-family:var(--mono);font-size:.9em">experiments/</span>.</li>
+      </ul>
+      <div class="stage-foot"><span class="chip">experiments/</span><span class="chip">held-out test split</span></div>
+    </div>
+
+    <div class="card stage-panel" id="panel-6" role="tabpanel" aria-labelledby="tab-6" tabindex="0" hidden style="--stage:var(--amber)">
+      <div class="step-kicker"><span class="badge">STAGE 06</span><span class="stage-count">demo</span></div>
+      <h3>Upload an image, get the text back</h3>
+      <p class="desc">A small Flask app wraps the trained model so the project can be tried without a notebook. It runs the same preprocessing as training, which is the usual place a demo quietly drifts away from its model.</p>
+      <ul class="stage-list">
+        <li>Route takes an uploaded image and returns the decoded string.</li>
+        <li>Same 32×256 pipeline as training, same checkpoint.</li>
+        <li>Deliberately small: it wraps the trained model, nothing more.</li>
+      </ul>
+      <div class="stage-foot"><span class="chip">Flask</span><span class="chip">trained checkpoint</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 05 BENCH ============ -->
+<section class="section wrap" id="bench">
+  <div class="section-head">
+    <p class="eyebrow"><span class="num" style="background:var(--magenta);color:#fff">05</span> Interactive bench</p>
+    <h2 class="section-title">Switch a variant, watch the record change</h2>
+    <p class="section-lead">The ablation grid is the point of the project, so here is what it looks like as an interface: pick a backbone, pick a preprocessing method, and see the sample, the decode and the four metrics move together.</p>
+  </div>
+
+  <div class="card bench">
+    <div class="bench-head">
+      <div>
+        <h3>Ablation bench</h3>
+        <div class="sub">Backbone × preprocessing, the two axes the project actually compares.</div>
+      </div>
+      <span class="flag">Illustrative preview</span>
+    </div>
+
+    <div class="bench-body">
+      <div class="controls">
+        <div class="ctrl-group">
+          <span class="lab" id="lbl-backbone">Backbone</span>
+          <div class="segmented" role="radiogroup" aria-labelledby="lbl-backbone">
+            <button class="seg" type="button" role="radio" aria-checked="true" data-backbone="resnet18">ResNet-18</button>
+            <button class="seg" type="button" role="radio" aria-checked="false" data-backbone="mobilenet">MobileNetV3-Small</button>
+          </div>
+        </div>
+        <div class="ctrl-group">
+          <span class="lab" id="lbl-prep">Preprocessing</span>
+          <div class="segmented" role="radiogroup" aria-labelledby="lbl-prep">
+            <button class="seg" type="button" role="radio" aria-checked="true" data-prep="raw">raw</button>
+            <button class="seg" type="button" role="radio" aria-checked="false" data-prep="gaussian">gaussian</button>
+            <button class="seg" type="button" role="radio" aria-checked="false" data-prep="clahe">clahe</button>
+            <button class="seg" type="button" role="radio" aria-checked="false" data-prep="adaptive">adaptive_threshold</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="bench-grid">
+        <div class="preview-box">
+          <div class="canvas-holder">
+            <canvas id="captcha-canvas" width="600" height="300" role="img" aria-label="Synthetic CAPTCHA sample rendered with the selected preprocessing applied."></canvas>
+          </div>
+          <div class="canvas-cap">
+            <span class="mono" id="prep-caption">sample · raw</span>
+            <button class="btn btn-sm" type="button" id="new-sample">New sample</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="metrics" aria-live="polite">
+            <div class="metric">
+              <div class="mk">Char accuracy</div>
+              <div class="mv" id="m-char">96.4<small>%</small></div>
+              <div class="mbar"><i id="b-char" style="width:96.4%;background:var(--blue)"></i></div>
+            </div>
+            <div class="metric">
+              <div class="mk">Exact match</div>
+              <div class="mv" id="m-exact">82.1<small>%</small></div>
+              <div class="mbar"><i id="b-exact" style="width:82.1%;background:var(--violet)"></i></div>
+            </div>
+            <div class="metric">
+              <div class="mk">CER</div>
+              <div class="mv" id="m-cer">3.6<small>%</small></div>
+              <div class="mbar"><i id="b-cer" style="width:12%;background:var(--magenta)"></i></div>
+            </div>
+            <div class="metric">
+              <div class="mk">Latency</div>
+              <div class="mv" id="m-lat">12<small> ms</small></div>
+              <div class="mbar"><i id="b-lat" style="width:20%;background:var(--amber)"></i></div>
+            </div>
+          </div>
+
+          <div class="decode">
+            <div class="dl"><span>CTC decode · per frame</span><span id="decode-backbone">ResNet-18</span></div>
+            <div class="cells" id="decode-cells"></div>
+            <div class="decode-out"><span>Greedy decode</span><b id="decode-text">aB3dK</b></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <p class="bench-note"><span class="ast" aria-hidden="true">*</span><span>This panel is an illustrative UI preview. The sample image, the confidences and the four numbers are generated in the page to show the shape of the evaluation, not measured results. Real figures come from the training runs kept in <a href="https://github.com/Mohamedashraf2005/captcha-scope-crnn/tree/main/experiments" target="_blank" rel="noopener" style="color:#1f3fc4">experiments/</a>.</span></p>
+  </div>
+</section>
+
+<!-- ============ 06 TEAM ============ -->
+<section class="section wrap" id="team">
+  <div class="section-head">
+    <p class="eyebrow"><span class="num" style="background:var(--amber)">06</span> Team &amp; stack</p>
+    <h2 class="section-title">Four members, four lanes</h2>
+    <p class="section-lead">The work splits along the pipeline, so each lane owns a folder and the handoff between them is a file, not a meeting.</p>
+  </div>
+
+  <div class="team-grid">
+    <div class="card member" style="--accent:var(--cyan)">
+      <div class="mh"><span class="mn">M1</span><h3>Data Engineering &amp; Frontend UI</h3></div>
+      <p>Streams and audits the subset, writes the split files and the shared data pipeline, and keeps the project's front end presentable.</p>
+      <a class="owns" href="https://github.com/Mohamedashraf2005/captcha-scope-crnn/tree/main/Dataset%20Exploration%20%26%20Preparation" target="_blank" rel="noopener">Dataset Exploration &amp; Preparation/</a>
+    </div>
+    <div class="card member" style="--accent:var(--amber)">
+      <div class="mh"><span class="mn">M2</span><h3>Preprocessing, Augmentation &amp; UI</h3></div>
+      <p>Owns the four OpenCV variants and the label-preserving augmentation, plus the side-by-side comparison previews used to judge them.</p>
+      <a class="owns" href="https://github.com/Mohamedashraf2005/captcha-scope-crnn/tree/main/preprocessing" target="_blank" rel="noopener">preprocessing/</a>
+    </div>
+    <div class="card member" style="--accent:var(--violet)">
+      <div class="mh"><span class="mn">M3</span><h3>CRNN Modeling &amp; Evaluation Lead</h3></div>
+      <p>Owns the model, the training recipe and the metrics table: the backbone comparison, the CTC head and the held-out evaluation.</p>
+      <a class="owns" href="https://github.com/Mohamedashraf2005/captcha-scope-crnn/blob/main/modelling/CRNN_Modeling.ipynb" target="_blank" rel="noopener">modelling/CRNN_Modeling.ipynb</a>
+    </div>
+    <div class="card member" style="--accent:var(--magenta)">
+      <div class="mh"><span class="mn">M4</span><h3>CRNN Modeling, Evaluation &amp; FastAPI</h3></div>
+      <p>Second modelling lane: runs the evaluation sweeps, keeps the experiment records straight, and builds the serving layer on top of the checkpoint.</p>
+      <a class="owns" href="https://github.com/Mohamedashraf2005/captcha-scope-crnn/tree/main/experiments" target="_blank" rel="noopener">experiments/</a>
+    </div>
+  </div>
+
+  <div class="card stack">
+    <span class="sl">Stack</span>
+    <ul class="pills">
+      <li class="pill"><span class="dot" style="background:var(--amber)"></span>Python</li>
+      <li class="pill"><span class="dot" style="background:var(--cyan)"></span>PyTorch</li>
+      <li class="pill"><span class="dot" style="background:var(--cyan)"></span>Torchvision</li>
+      <li class="pill"><span class="dot" style="background:var(--blue)"></span>OpenCV</li>
+      <li class="pill"><span class="dot" style="background:var(--violet)"></span>NumPy</li>
+      <li class="pill"><span class="dot" style="background:var(--violet)"></span>Pandas</li>
+      <li class="pill"><span class="dot" style="background:var(--magenta)"></span>Matplotlib</li>
+      <li class="pill"><span class="dot" style="background:var(--amber)"></span>Jupyter</li>
+      <li class="pill"><span class="dot" style="background:var(--blue)"></span>Flask</li>
+      <li class="pill"><span class="dot" style="background:var(--magenta)"></span>FastAPI</li>
+    </ul>
+  </div>
+</section>
+
+<footer class="wrap">
+  <div class="card footer">
+    <div>
+      <p style="font-weight:600;font-size:1.02rem">CAPTCHA-Scope</p>
+      <p class="fnote" style="margin-top:6px">An academic computer-vision project: segmentation-free alphanumeric CAPTCHA recognition with a custom CRNN. Source, notebooks and audit files live in the repository.</p>
+    </div>
+    <div class="flinks">
+      <a class="btn btn-sm" href="https://github.com/Mohamedashraf2005/captcha-scope-crnn" target="_blank" rel="noopener">Repository</a>
+      <a class="btn btn-sm" href="https://github.com/Mohamedashraf2005/captcha-scope-crnn/blob/main/README.md" target="_blank" rel="noopener">README</a>
+      <a class="btn btn-sm" href="https://github.com/Mohamedashraf2005/captcha-scope-crnn/blob/main/data_pipeline.py" target="_blank" rel="noopener">data_pipeline.py</a>
+    </div>
+  </div>
+</footer>
+</main>
+
+<a class="top-link" href="#top" aria-label="Back to top">↑</a>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------------- pipeline tabs ---------------- */
+  var tabs = Array.prototype.slice.call(document.querySelectorAll(".stage-tab"));
+  var panels = Array.prototype.slice.call(document.querySelectorAll(".stage-panel"));
+
+  function selectTab(i, focus){
+    if (i < 0 || i >= tabs.length) return;
+    tabs.forEach(function(t, j){
+      t.setAttribute("aria-selected", j === i ? "true" : "false");
+      t.tabIndex = j === i ? 0 : -1;
+    });
+    panels.forEach(function(p, j){ p.hidden = j !== i; });
+    if (focus) tabs[i].focus();
+    try {
+      var url = new URL(window.location.href);
+      url.searchParams.set("stage", String(i + 1));
+      history.replaceState(null, "", url.toString());
+    } catch (e) { /* file:// origins refuse history writes; ignore */ }
+  }
+
+  tabs.forEach(function(t, i){
+    t.addEventListener("click", function(){ selectTab(i); });
+    t.addEventListener("keydown", function(e){
+      var n = tabs.length;
+      if (e.key === "ArrowDown" || e.key === "ArrowRight") { e.preventDefault(); selectTab((i + 1) % n, true); }
+      else if (e.key === "ArrowUp" || e.key === "ArrowLeft") { e.preventDefault(); selectTab((i - 1 + n) % n, true); }
+      else if (e.key === "Home") { e.preventDefault(); selectTab(0, true); }
+      else if (e.key === "End") { e.preventDefault(); selectTab(n - 1, true); }
+    });
+  });
+
+  /* ---------------- bench state ---------------- */
+  var state = { backbone: "resnet18", prep: "raw" };
+  var BASE = {
+    resnet18: { char: 96.4, exact: 82.1, cer: 3.6, lat: 12 },
+    mobilenet: { char: 94.1, exact: 76.8, cer: 5.9, lat: 5 }
+  };
+  var DELTA = {
+    raw:      { char: 0,    exact: 0,    cer: 0,    lat: 0 },
+    gaussian: { char: 1.2,  exact: 3.4,  cer: -1.1, lat: 1 },
+    clahe:    { char: 1.8,  exact: 4.9,  cer: -1.6, lat: 2 },
+    adaptive: { char: -2.3, exact: -6.5, cer: 2.2,  lat: 1 }
+  };
+  var PREP_LABEL = { raw: "raw", gaussian: "gaussian", clahe: "clahe", adaptive: "adaptive_threshold" };
+  var BACKBONE_LABEL = { resnet18: "ResNet-18", mobilenet: "MobileNetV3-Small" };
+
+  function clamp(v, lo, hi){ return Math.max(lo, Math.min(hi, v)); }
+
+  function renderMetrics(){
+    var b = BASE[state.backbone], d = DELTA[state.prep];
+    var charAcc = clamp(b.char + d.char, 40, 99.4);
+    var exact   = clamp(b.exact + d.exact, 20, 98.9);
+    var cer     = clamp(b.cer + d.cer, 0.6, 40);
+    var lat     = Math.max(2, b.lat + d.lat);
+
+    document.getElementById("m-char").innerHTML = charAcc.toFixed(1) + '<small>%</small>';
+    document.getElementById("m-exact").innerHTML = exact.toFixed(1) + '<small>%</small>';
+    document.getElementById("m-cer").innerHTML = cer.toFixed(1) + '<small>%</small>';
+    document.getElementById("m-lat").innerHTML = lat + '<small> ms</small>';
+    document.getElementById("b-char").style.width = charAcc + "%";
+    document.getElementById("b-exact").style.width = exact + "%";
+    document.getElementById("b-cer").style.width = clamp(cer * 3, 4, 100) + "%";
+    document.getElementById("b-lat").style.width = clamp(lat * 1.7, 6, 100) + "%";
+    document.getElementById("decode-backbone").textContent = BACKBONE_LABEL[state.backbone];
+    document.getElementById("prep-caption").textContent = "sample · " + PREP_LABEL[state.prep] + " → 32×256";
+  }
+
+  function hash01(str){
+    var h = 2166136261;
+    for (var i = 0; i < str.length; i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return ((h >>> 0) % 10000) / 10000;
+  }
+
+  function renderDecode(){
+    var holder = document.getElementById("decode-cells");
+    holder.innerHTML = "";
+    for (var i = 0; i < sampleText.length; i++){
+      var ch = sampleText.charAt(i);
+      var conf = 0.52 + 0.46 * hash01(ch + i + state.backbone + state.prep);
+      var cell = document.createElement("div");
+      cell.className = "cell";
+      var c = document.createElement("div");
+      c.className = "ch";
+      c.textContent = ch;
+      var f = document.createElement("div");
+      f.className = "cf";
+      var fill = document.createElement("i");
+      fill.style.width = Math.round(conf * 100) + "%";
+      f.appendChild(fill);
+      cell.appendChild(c);
+      cell.appendChild(f);
+      cell.title = "confidence " + Math.round(conf * 100) + "%";
+      holder.appendChild(cell);
+    }
+    document.getElementById("decode-text").textContent = sampleText;
+  }
+
+  /* ---------------- synthetic CAPTCHA canvas ---------------- */
+  var canvas = document.getElementById("captcha-canvas");
+  var ctx = canvas.getContext("2d", { willReadFrequently: true });
+  var sampleText = "aB3dK";
+  var seed = 20261225;
+
+  function rand(){ seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; }
+
+  function drawSample(){
+    var W = canvas.width, H = canvas.height;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = "#fbf6e6";
+    ctx.fillRect(0, 0, W, H);
+    var g = ctx.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, "rgba(30,200,240,0.12)");
+    g.addColorStop(0.55, "rgba(255,176,0,0.06)");
+    g.addColorStop(1, "rgba(122,63,242,0.10)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    var n = sampleText.length;
+    var slot = (W - 70) / n;
+    for (var i = 0; i < n; i++){
+      var cx = 35 + slot * (i + 0.5) + (rand() - 0.5) * 16;
+      var cy = H / 2 + (rand() - 0.5) * 26;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate((rand() - 0.5) * 0.30);
+      ctx.font = '700 ' + (92 + Math.round(rand() * 24)) + 'px "Fredoka","Trebuchet MS",sans-serif';
+      ctx.fillStyle = "#191919";
+      ctx.fillText(sampleText.charAt(i), 0, 0);
+      ctx.restore();
+    }
+
+    for (var k = 0; k < 3; k++){
+      ctx.beginPath();
+      ctx.strokeStyle = ["rgba(30,200,240,0.50)", "rgba(255,176,0,0.55)", "rgba(122,63,242,0.38)"][k];
+      ctx.lineWidth = k === 1 ? 3 : 2;
+      var y0 = 24 + rand() * (H - 48);
+      ctx.moveTo(0, y0);
+      ctx.bezierCurveTo(W * 0.3, y0 + (rand() - 0.5) * 100, W * 0.65, y0 + (rand() - 0.5) * 100, W, 24 + rand() * (H - 48));
+      ctx.stroke();
+    }
+
+    for (var d = 0; d < 110; d++){
+      ctx.beginPath();
+      ctx.fillStyle = "rgba(20,20,20," + (0.05 + rand() * 0.13).toFixed(2) + ")";
+      ctx.arc(rand() * W, rand() * H, 1 + rand() * 1.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function boxBlur(src, W, H, r){
+    var tmp = new Float32Array(src.length), out = new Uint8ClampedArray(src.length), x, y, i, sum, n;
+    for (y = 0; y < H; y++){
+      sum = 0; n = 0;
+      for (x = -r; x < W; x++){
+        var addX = x + r, remX = x - r - 1;
+        if (addX >= 0 && addX < W){ sum += src[y * W + addX]; n++; }
+        if (remX >= 0 && remX < W){ sum -= src[y * W + remX]; n--; }
+        if (x >= 0) tmp[y * W + x] = sum / n;
+      }
+    }
+    for (x = 0; x < W; x++){
+      sum = 0; n = 0;
+      for (y = -r; y < H; y++){
+        var addY = y + r, remY = y - r - 1;
+        if (addY >= 0 && addY < H){ sum += tmp[addY * W + x]; n++; }
+        if (remY >= 0 && remY < H){ sum -= tmp[remY * W + x]; n--; }
+        if (y >= 0) out[y * W + x] = sum / n;
+      }
+    }
+    return out;
+  }
+
+  function clahe(src, W, H, tx, ty, clip){
+    var out = new Uint8ClampedArray(src.length);
+    var tw = Math.ceil(W / tx), th = Math.ceil(H / ty);
+    var luts = [], cxs = [], cys = [], i, j, x, y;
+    for (j = 0; j < ty; j++){
+      for (i = 0; i < tx; i++){
+        var x0 = i * tw, x1 = Math.min(W, x0 + tw), y0 = j * th, y1 = Math.min(H, y0 + th);
+        var hist = new Uint32Array(256), count = 0;
+        for (y = y0; y < y1; y++) for (x = x0; x < x1; x++){ hist[src[y * W + x]]++; count++; }
+        var limit = Math.max(1, Math.floor(clip * count / 256)), excess = 0;
+        for (var b = 0; b < 256; b++){ if (hist[b] > limit){ excess += hist[b] - limit; hist[b] = limit; } }
+        var step = Math.floor(excess / 256);
+        var lut = new Uint8ClampedArray(256), sum = 0;
+        for (var b2 = 0; b2 < 256; b2++){ hist[b2] += step; sum += hist[b2]; lut[b2] = Math.round(sum * 255 / Math.max(1, count)); }
+        luts[j * tx + i] = lut;
+      }
+    }
+    for (j = 0; j < ty; j++){ var a = j * th, b3 = Math.min(H, a + th); cys.push((a + b3) / 2); }
+    for (i = 0; i < tx; i++){ var c = i * tw, d2 = Math.min(W, c + tw); cxs.push((c + d2) / 2); }
+
+    function nearestCentres(list, v, maxIdx){
+      var lo = 0;
+      while (lo < maxIdx && v > list[lo + 1]) lo++;
+      var a2 = list[lo], b4 = list[Math.min(maxIdx, lo + 1)];
+      var w = b4 > a2 ? clamp((v - a2) / (b4 - a2), 0, 1) : 0;
+      return [lo, Math.min(maxIdx, lo + 1), w];
+    }
+
+    for (y = 0; y < H; y++){
+      var ry = nearestCentres(cys, y, ty - 1);
+      for (x = 0; x < W; x++){
+        var rx = nearestCentres(cxs, x, tx - 1);
+        var v0 = src[y * W + x];
+        var top = luts[ry[0] * tx + rx[0]][v0] * (1 - rx[2]) + luts[ry[0] * tx + rx[1]][v0] * rx[2];
+        var bot = luts[ry[1] * tx + rx[0]][v0] * (1 - rx[2]) + luts[ry[1] * tx + rx[1]][v0] * rx[2];
+        out[y * W + x] = top * (1 - ry[2]) + bot * ry[2];
+      }
+    }
+    return out;
+  }
+
+  function adaptiveThreshold(src, W, H, block, C){
+    var out = new Uint8ClampedArray(src.length);
+    var integral = new Float64Array((W + 1) * (H + 1)), x, y;
+    for (y = 0; y < H; y++){
+      var rowSum = 0;
+      for (x = 0; x < W; x++){
+        rowSum += src[y * W + x];
+        integral[(y + 1) * (W + 1) + (x + 1)] = integral[y * (W + 1) + (x + 1)] + rowSum;
+      }
+    }
+    var r = Math.floor(block / 2);
+    for (y = 0; y < H; y++){
+      for (x = 0; x < W; x++){
+        var x1 = Math.max(0, x - r), y1 = Math.max(0, y - r);
+        var x2 = Math.min(W - 1, x + r), y2 = Math.min(H - 1, y + r);
+        var count = (x2 - x1 + 1) * (y2 - y1 + 1);
+        var sum = integral[(y2 + 1) * (W + 1) + (x2 + 1)] - integral[y1 * (W + 1) + (x2 + 1)]
+                - integral[(y2 + 1) * (W + 1) + x1] + integral[y1 * (W + 1) + x1];
+        out[y * W + x] = src[y * W + x] > (sum / count) - C ? 255 : 0;
+      }
+    }
+    return out;
+  }
+
+  function applyPrep(){
+    if (state.prep === "raw") return;
+    var W = canvas.width, H = canvas.height;
+    var img = ctx.getImageData(0, 0, W, H);
+    var d = img.data, n = W * H, gray = new Uint8ClampedArray(n), i;
+    for (i = 0; i < n; i++) gray[i] = d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114;
+    var out;
+    if (state.prep === "gaussian") out = boxBlur(gray, W, H, 3);
+    else if (state.prep === "clahe") out = clahe(gray, W, H, 8, 8, 2.5);
+    else out = adaptiveThreshold(gray, W, H, 31, 9);
+    for (i = 0; i < n; i++){
+      var v = out[i];
+      d[i * 4] = v; d[i * 4 + 1] = v; d[i * 4 + 2] = v; d[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
+  function renderAll(){
+    drawSample();
+    applyPrep();
+    renderMetrics();
+    renderDecode();
+  }
+
+  /* ---------------- controls ---------------- */
+  function setBackbone(value){
+    state.backbone = value;
+    document.querySelectorAll("[data-backbone]").forEach(function(el){
+      el.setAttribute("aria-checked", el.getAttribute("data-backbone") === value ? "true" : "false");
+    });
+    renderMetrics();
+    renderDecode();
+  }
+
+  function setPrep(value){
+    state.prep = value;
+    document.querySelectorAll("[data-prep]").forEach(function(el){
+      el.setAttribute("aria-checked", el.getAttribute("data-prep") === value ? "true" : "false");
+    });
+    renderAll();
+  }
+
+  document.querySelectorAll("[data-backbone]").forEach(function(el){
+    el.addEventListener("click", function(){ setBackbone(el.getAttribute("data-backbone")); });
+  });
+  document.querySelectorAll("[data-prep]").forEach(function(el){
+    el.addEventListener("click", function(){ setPrep(el.getAttribute("data-prep")); });
+  });
+
+  document.getElementById("new-sample").addEventListener("click", function(){
+    var chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    var len = 4 + Math.floor(Math.random() * 5);
+    var text = "";
+    for (var i = 0; i < len; i++) text += chars.charAt(Math.floor(Math.random() * chars.length));
+    sampleText = text;
+    seed = (Math.random() * 4294967296) >>> 0;
+    renderAll();
+  });
+
+  /* ---------------- deep links (?stage=4&backbone=mobilenet&prep=clahe) ---------------- */
+  try {
+    var params = new URLSearchParams(window.location.search);
+    var stage = parseInt(params.get("stage"), 10);
+    if (stage >= 1 && stage <= 6) selectTab(stage - 1);
+    var bb = params.get("backbone");
+    if (bb === "resnet18" || bb === "mobilenet") setBackbone(bb);
+    var pp = params.get("prep");
+    if (pp && PREP_LABEL[pp]) setPrep(pp);
+  } catch (e) { /* ignore */ }
+
+  var topLink = document.querySelector(".top-link");
+  function onScroll(){ if (topLink) topLink.classList.toggle("is-on", window.scrollY > 700); }
+  window.addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+
+  renderAll();
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(function(){ drawSample(); applyPrep(); });
+  }
+})();
+</script>
+</body>
+</html>
