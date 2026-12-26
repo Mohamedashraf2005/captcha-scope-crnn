@@ -3,4 +3,6 @@ pandas>=2.0
 opencv-python-headless>=4.8
 matplotlib>=3.7
 Pillow>=10.0
-torch>=2.1
+torch>=2.6
+torchvision>=0.21
+Flask>=3.1
